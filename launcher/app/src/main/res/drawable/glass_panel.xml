@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dropdown and Control Center panel: dark glass you can see through, a soft sheen along the top and a thin rim. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#A63A3A42" android:endColor="#8C202026" />
+            <stroke android:width="1dp" android:color="#59FFFFFF" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item android:height="70dp" android:gravity="top">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#2EFFFFFF" android:endColor="#00FFFFFF" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</layer-list>

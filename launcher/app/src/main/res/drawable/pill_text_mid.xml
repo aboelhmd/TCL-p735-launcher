@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Secondary lines of a focused list row (package, signing key): lighter than the title, brighter than unfocused. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#CCFFFFFF" />
+    <item android:color="#73FFFFFF" />
+</selector>
