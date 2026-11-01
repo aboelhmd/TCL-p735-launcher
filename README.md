@@ -8,6 +8,8 @@ live here instead. Nothing is on by default: each is a key in `launcher/app/src/
 **Not affiliated with the upstream project. Build it from source** (JDK 17+, Android SDK 34, `launcher/build-and-install.sh`).
 There is no APK in this repository.
 
+![Home on a TCL 65P735: clock, Inputs / LAN / Bluetooth / Settings buttons and the dock](docs/screenshots/home.jpg)
+
 ## What was added (all off until you switch it on)
 
 | Key | What it does |
