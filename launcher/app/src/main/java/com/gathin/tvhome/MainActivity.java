@@ -64,6 +64,7 @@ import androidx.dynamicanimation.animation.FloatPropertyCompat;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.io.File;
@@ -80,7 +81,7 @@ import java.util.Set;
 /**
  * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
  */
-public class MainActivity extends Activity implements AppAdapter.TileListener {
+public class MainActivity extends Activity implements AppAdapter.TileListener, ShelfAdapter.Listener {
 
     private static final int LAUNCHER_SETTINGS_REQUEST = 42;
     /** Sent by QuickSettingsActivity: open Launcher settings from here so Home rebuilds when they close. */
@@ -98,6 +99,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private AppAdapter adapter;
     private RecyclerView grid;
+    // Keep watching shelf (WatchRows, ShelfAdapter): between the top bar and the focused app's name.
+    private View shelf;
+    private RecyclerView shelfList;
+    private ShelfAdapter shelfAdapter;
+    private PosterCache posters;
+    private boolean watchShelf;
+    private boolean shelfFits;
+    private final int[] shelfLast = new int[2];   // card last used on each page
+    private boolean shelfLoading;
+    private boolean shelfWanted;     // the shelf has cards and fits
+    private boolean shelfAway;       // slid up out of the way while focus is below the dock
+    // The shelf has two pages in one slot: Keep watching and, above it (Up), Recommended.
+    private static final int PAGE_WATCH = 0, PAGE_RECO = 1;
+    private int shelfPage = PAGE_WATCH;
+    private boolean watchPageOn = true, recoPageOn = true;
+    private java.util.List<WatchRows.Row> watchRows = java.util.Collections.emptyList();
+    private java.util.List<WatchRows.Row> recoRows = java.util.Collections.emptyList();
+    private TextView shelfLabel, shelfHint;
     private FrameLayout root;
     private WallpaperPlayer wallpaperPlayer;
     private GlassView glass;
@@ -369,6 +388,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         fillDockLeavesSlots = !cfg.fillDock;
         adapter.setSavedOrder(Order.ranks(Order.load(Order.file(this)), dockApps));
         grid.setAdapter(adapter);
+        initShelf();
 
         // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
         // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
@@ -458,8 +478,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return true;
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                // Back to the dock tile Up came from, not wherever the focus finder lands.
-                focusTile(lastFocused % COLUMNS);
+                // The shelf when there is one, else back to the dock tile Up came from.
+                if (!focusShelf()) focusTile(lastFocused % COLUMNS);
                 return true;
             }
             int firstButton = btnInputs.getVisibility() == View.VISIBLE ? R.id.btnInputs : R.id.btnWifi;
@@ -567,6 +587,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         updateWifiLabel();
         updateInputsButton();
         updateWeather();
+        loadShelf();
         if (showStats) startStats();
         sky.update();
         wallpaperPlayer.start();
@@ -698,6 +719,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean due = level >= TRIM_MEMORY_BACKGROUND
                 || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL;
         if (!due || started) return;
+        if (posters != null) posters.clearMemory();
+        if (shelfList != null) shelfList.setAdapter(null);   // loadShelf() sets it again on resume
         adapter.clear();
         // Detach the adapter too: with Home stopped no layout pass runs, so the tile views (and the bitmaps
         // they hold) would stay attached until Home comes back. setAdapter(null) recycles them now.
@@ -1032,6 +1055,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public void onTileFocused(int position, View card) {
+        slideShelf(dockRow && position >= COLUMNS);          // below the dock the shelf makes way
         lastFocused = position;
         lastFocusedKey = adapter.keyAt(position);
         // Tile rect in root coordinates, using layout positions (ignores the scale animation).
@@ -1437,6 +1461,238 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 : String.format(Locale.US, "%.1f GB", gb);
     }
 
+    // ---- keep watching shelf -----------------------------------------------------------------------
+
+    /** dp the shelf needs from the top of the screen: its top margin, label, cards and a little air below. */
+    private static final int SHELF_NEEDS_DP = 112 + 18 + 108;
+
+    private void initShelf() {
+        watchShelf = getResources().getBoolean(R.bool.watch_shelf);
+        shelf = findViewById(R.id.shelf);
+        shelfList = findViewById(R.id.shelfList);
+        shelfLabel = findViewById(R.id.shelfLabel);
+        shelfHint = findViewById(R.id.shelfHint);
+        if (!watchShelf) return;
+        watchPageOn = Config.shelfPageOn(this, Config.SHELF_WATCH);
+        recoPageOn = Config.shelfPageOn(this, Config.SHELF_RECO);
+        if (!watchPageOn && !recoPageOn) {          // both off by the owner: nothing to draw, nothing to fetch
+            watchShelf = false;
+            return;
+        }
+        posters = new PosterCache(this, (int) (176 * density));
+        shelfAdapter = new ShelfAdapter(this, this, posters, animations);
+        shelfList.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        shelfList.setItemAnimator(null);
+        shelfList.setAdapter(shelfAdapter);
+        // Show the shelf only where it fits above the focused app's name; a short screen keeps its old look.
+        // The padding that parks the dock is set in another layout listener: measure after it has run.
+        grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> grid.post(this::updateShelfFit));
+    }
+
+    private void updateShelfFit() {
+        if (!watchShelf) return;
+        int[] at = new int[2];
+        grid.getLocationInWindow(at);                      // the grid sits below the top bar: use screen coordinates
+        float heroTop = at[1] + grid.getPaddingTop() - 40 * density - heroName.getMeasuredHeight();
+        boolean fits = heroTop >= SHELF_NEEDS_DP * density;
+        if (fits != shelfFits) {
+            shelfFits = fits;
+            applyShelf();
+        }
+    }
+
+    private boolean pageAvailable(int page) {
+        return page == PAGE_WATCH ? watchPageOn && !watchRows.isEmpty() : recoPageOn && !recoRows.isEmpty();
+    }
+
+    /** The page the shelf rests on: Keep watching when it has cards, else Recommended, else -1. */
+    private int firstPage() {
+        return pageAvailable(PAGE_WATCH) ? PAGE_WATCH : pageAvailable(PAGE_RECO) ? PAGE_RECO : -1;
+    }
+
+    private void showPage(int page) {
+        shelfPage = page;
+        shelfAdapter.setRows(page == PAGE_WATCH ? watchRows : recoRows);
+        shelfLabel.setText(page == PAGE_WATCH ? R.string.keep_watching : R.string.recommended);
+        String hint = "";
+        if (page == PAGE_WATCH && pageAvailable(PAGE_RECO)) hint = getString(R.string.shelf_hint_up, getString(R.string.recommended));
+        if (page == PAGE_RECO && pageAvailable(PAGE_WATCH)) hint = getString(R.string.shelf_hint_down, getString(R.string.keep_watching));
+        shelfHint.setText(hint);
+        shelfList.scrollToPosition(Math.min(shelfLast[page], Math.max(0, shelfAdapter.getItemCount() - 1)));
+    }
+
+    private void applyShelf() {
+        int first = watchShelf && shelfAdapter != null ? firstPage() : -1;
+        boolean show = shelfFits && first >= 0;
+        if (show && !pageAvailable(shelfPage)) showPage(first);
+        if (!show && shelf.getVisibility() == View.VISIBLE && shelf.hasFocus()) focusTile(lastFocused % COLUMNS);
+        shelfWanted = show;
+        if (!show) {
+            shelf.animate().cancel();
+            shelf.setVisibility(View.GONE);
+        } else if (!shelfAway) {
+            shelf.setVisibility(View.VISIBLE);
+            shelf.setAlpha(1f);
+            shelf.setTranslationY(0f);
+        }
+    }
+
+    /**
+     * The shelf slides up and fades when focus goes below the dock (the app rows scroll up into the space it
+     * uses), and comes back when focus returns to the dock. Away it is invisible, so it takes no focus either.
+     */
+    private void slideShelf(boolean away) {
+        if (shelf == null || shelfAway == away) return;
+        shelfAway = away;
+        if (!shelfWanted) return;
+        shelf.animate().cancel();
+        long ms = animations && !reducedMotion ? 200 : 0;
+        if (away) {
+            shelf.animate().alpha(0f).translationY(-30 * density).setDuration(ms)
+                    .withEndAction(() -> { if (shelfAway) shelf.setVisibility(View.INVISIBLE); }).start();
+        } else {
+            shelf.setVisibility(View.VISIBLE);
+            shelf.setAlpha(ms == 0 ? 1f : 0f);
+            shelf.setTranslationY(ms == 0 ? 0f : -30 * density);
+            shelf.animate().alpha(1f).translationY(0f).setDuration(ms).start();
+        }
+    }
+
+    /** Reads the rows off the main thread, then updates the shelf. Cheap: a few small provider queries. */
+    private void loadShelf() {
+        if (!watchShelf || shelfLoading) return;
+        if (shelfList.getAdapter() == null) shelfList.setAdapter(shelfAdapter);
+        shelfLoading = true;
+        final Context app = getApplicationContext();
+        final boolean wantWatch = watchPageOn, wantReco = recoPageOn;
+        final String[] excluded = getResources().getStringArray(R.array.shelf_exclude_apps);
+        final java.util.Set<String> hidden = new HashSet<>(hiddenApps);
+        hidden.addAll(Config.shelfHiddenApps(this));            // apps the owner hid from the rows
+        new Thread(() -> {
+            final WatchRows.PackageFilter apps = WatchRows.launcherApps(app, hidden, excluded);
+            final java.util.List<WatchRows.Row> w = wantWatch ? WatchRows.load(app, apps) : new java.util.ArrayList<>();
+            final java.util.List<WatchRows.Row> r = wantReco ? WatchRows.loadRecommended(app, apps) : new java.util.ArrayList<>();
+            handler.post(() -> {
+                shelfLoading = false;
+                if (isDestroyed()) return;
+                boolean changed = !sameShelf(watchRows, w) || !sameShelf(recoRows, r);
+                if (changed) {
+                    watchRows = w;
+                    recoRows = r;
+                    int first = firstPage();
+                    if (first >= 0) showPage(pageAvailable(shelfPage) ? shelfPage : first);
+                    else shelfAdapter.setRows(new java.util.ArrayList<>());
+                }
+                updateShelfFit();
+                applyShelf();
+            });
+        }, "shelf-load").start();
+    }
+
+    private static boolean sameShelf(java.util.List<WatchRows.Row> a, java.util.List<WatchRows.Row> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            WatchRows.Row x = a.get(i), y = b.get(i);
+            if (!x.title.equals(y.title) || !x.pkg.equals(y.pkg) || x.progress != y.progress
+                    || !java.util.Objects.equals(x.intentUri, y.intentUri)) return false;
+        }
+        return true;
+    }
+
+    /** Focuses a card of the shown page, scrolling to it first when it is not on screen yet. */
+    private boolean focusCard(int pos) {
+        RecyclerView.ViewHolder h = shelfList.findViewHolderForAdapterPosition(pos);
+        if (h != null) return h.itemView.findViewById(R.id.shelfCard).requestFocus();
+        shelfList.scrollToPosition(pos);
+        shelfList.post(() -> {
+            RecyclerView.ViewHolder late = shelfList.findViewHolderForAdapterPosition(pos);
+            if (late != null) late.itemView.findViewById(R.id.shelfCard).requestFocus();
+        });
+        return true;
+    }
+
+    /** Puts focus on the shelf, on Keep watching when it has cards (the card last used). False when no shelf shows. */
+    private boolean focusShelf() {
+        if (shelf == null || shelf.getVisibility() != View.VISIBLE || firstPage() < 0) return false;
+        if (!pageAvailable(shelfPage) || shelfPage != firstPage()) showPage(firstPage());
+        return focusCard(Math.min(shelfLast[shelfPage], shelfAdapter.getItemCount() - 1));
+    }
+
+    /** Up and Down between the two pages: shows the other page and puts focus on its last used card. */
+    private void switchShelfPage(int page) {
+        showPage(page);
+        shelfList.post(() -> focusCard(Math.min(shelfLast[shelfPage], shelfAdapter.getItemCount() - 1)));
+    }
+
+    @Override
+    public void onShelfOpen(WatchRows.Row row) {
+        Intent i = WatchRows.launchIntent(row);
+        if (i == null) {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        open(i);
+    }
+
+    @Override
+    public boolean onShelfKey(int position, int itemCount, KeyEvent event) {
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: {
+                if (shelfPage == PAGE_WATCH && pageAvailable(PAGE_RECO)) {
+                    switchShelfPage(PAGE_RECO);
+                    return true;
+                }
+                View first = btnInputs.getVisibility() == View.VISIBLE ? btnInputs : btnWifi;
+                first.requestFocus();
+                return true;
+            }
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (shelfPage == PAGE_RECO && pageAvailable(PAGE_WATCH)) {
+                    switchShelfPage(PAGE_WATCH);
+                    return true;
+                }
+                focusTile(lastFocused % COLUMNS);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                return position == 0;                   // the row's ends: nowhere to go, stay put
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                return position == itemCount - 1;
+            default:
+                return false;
+        }
+    }
+
+    /** Long press OK on a card: asks, then hides that app from both pages until it is brought back in Launcher settings. */
+    @Override
+    public void onShelfLongPress(WatchRows.Row row) {
+        CharSequence label = row.pkg;
+        try {
+            label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(row.pkg, 0));
+        } catch (Exception ignored) {
+            // an app that went away: the package name will do
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.shelf_hide_title, label))
+                .setMessage(R.string.shelf_hide_message)
+                .setPositiveButton(R.string.shelf_hide_yes, (d, w) -> {
+                    Config.hideShelfApp(this, row.pkg);
+                    shelfLast[0] = 0;
+                    shelfLast[1] = 0;
+                    loadShelf();
+                    focusTile(lastFocused % COLUMNS);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    @Override
+    public void onShelfFocused(int position) {
+        shelfLast[shelfPage] = position;
+        hideGlass();
+        hideHero();
+    }
+
     // ---- navigation ------------------------------------------------------------------------------
 
     @Override
@@ -1457,7 +1713,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT);
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (position < COLUMNS) return false;          // dock row: let focus move to the top bar
+            if (position < COLUMNS) return focusShelf();   // dock row: the shelf if it is showing, else the top bar
             target = position - COLUMNS;
         } else {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;
@@ -1475,6 +1731,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     @Override public void onLibraryFocused() {
+        slideShelf(true);
         libraryFocusPending = false;
         hideGlass();
         hideHero();

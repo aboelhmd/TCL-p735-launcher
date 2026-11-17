@@ -16,8 +16,9 @@ There is no APK in this repository.
 |---|---|
 | `weather_lat`, `weather_lon` | Temperature and sky under the date, from Open-Meteo, at most one small request every 30 minutes while Home is shown. Empty = nothing is requested. Needs the `INTERNET` permission, which upstream does not have. |
 | `settings_key_panel` (upstream key) | The gear button opens a **Control Center**: free memory bar, Sleep, Network, Bluetooth, Inputs, Settings, and round buttons for Recent apps, Apps and Launcher settings. Sleep uses the accessibility lock-screen action. |
-| `back_long_press_recent` | Hold Back (about 0.6 s) anywhere: **Recent apps**, big cards of the TV apps used lately, newest first, with a memory bar. Reads usage statistics, so it needs `appops set com.gathin.tvhome GET_USAGE_STATS allow` once. There is no close button on purpose: TCL's firmware ignores `killBackgroundProcesses` from an ordinary app. |
-| `home_long_press_last_app` | Hold Home: back to the last app (or last HDMI input) from Home, to the previous app from an app, so two holds swap between two apps. |
+| `back_long_press_last_app` | Hold Back (about 0.6 s): back to the last app (or last HDMI input) from Home, to the previous app from an app, so two holds swap between two apps. The first press is still a normal Back. |
+| `home_long_press_recent` | Hold Home anywhere: **Recent apps**, big cards of the TV apps used lately, newest first, with a memory bar. Reads usage statistics, so it needs `appops set com.gathin.tvhome GET_USAGE_STATS allow` once. There is no close button on purpose: TCL's firmware ignores `killBackgroundProcesses` from an ordinary app. |
+| `watch_shelf` | A **Keep watching** row above the dock (Up from the dock) and, one Up further, a **Recommended** row: what the installed apps publish to Android's TV provider (Watch Next rows, SmartTube History and Recommended, any app's preview channels). Apps are found by themselves; `shelf_exclude_apps` lists packages to ignore. Read only. Needs `pm grant com.gathin.tvhome android.permission.READ_TV_LISTINGS` once. The only network use is fetching each card's picture from the https address the app published. Each row can be switched off in Launcher settings, and holding OK on a card hides that card's app from the rows. The shelf slides away when focus goes below the dock. |
 | `home_keeps_position` | Home pressed inside an app comes back on the tile you were on instead of the first one. |
 | `resume_components` | Apps that finish their splash screen and keep another activity as the task root restart on every launch from Home. List `package/.RootActivity` here and Home opens that activity, which resumes the app. Find the root with `adb shell dumpsys activity activities` (`Hist #0` of its task). |
 | `bluetooth_button`, `bluetooth_settings_component` | A small Bluetooth button next to Settings. On TCL TVs the Options bar's Bluetooth tile turns Game Master off when it opens away from the console, so this opens the Accessories page directly (value in the P735 notes). |
@@ -26,7 +27,7 @@ There is no APK in this repository.
 
 ## Permissions this adds over upstream, and why
 
-`INTERNET` (weather only), `PACKAGE_USAGE_STATS` (Recent apps, granted by hand with appops), `WRITE_SECURE_SETTINGS`
+`INTERNET` (weather and the Keep watching pictures), `READ_TV_LISTINGS` (Keep watching, granted by hand over adb), `PACKAGE_USAGE_STATS` (Recent apps, granted by hand with appops), `WRITE_SECURE_SETTINGS`
 (`restore_key_services`, granted by hand with `pm grant`). The accessibility services only filter remote keys and see
 window changes; they cannot read what is on the screen. Nothing is logged except the package name of an app being resumed.
 Read `AndroidManifest.xml` before you install, as the upstream showcase asks.

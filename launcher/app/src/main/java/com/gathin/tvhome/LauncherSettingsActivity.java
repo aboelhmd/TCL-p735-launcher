@@ -18,6 +18,9 @@ public final class LauncherSettingsActivity extends Activity {
     private TextView animationsChoice;
     private TextView advancedChoice;
     private TextView followThemeChoice;
+    private TextView shelfWatchChoice;
+    private TextView shelfRecoChoice;
+    private TextView shelfHiddenChoice;
     private int columns;
     private boolean animations;
     private boolean advancedEffects;
@@ -73,6 +76,20 @@ public final class LauncherSettingsActivity extends Activity {
                         .show();
             }
         });
+        // The Keep watching shelf's two pages: only offered when the shelf exists at all (config.xml watch_shelf).
+        boolean shelfExists = getResources().getBoolean(R.bool.watch_shelf);
+        shelfWatchChoice = findViewById(R.id.shelfWatchChoice);
+        shelfRecoChoice = findViewById(R.id.shelfRecoChoice);
+        shelfWatchChoice.setVisibility(shelfExists ? android.view.View.VISIBLE : android.view.View.GONE);
+        shelfRecoChoice.setVisibility(shelfExists ? android.view.View.VISIBLE : android.view.View.GONE);
+        shelfHiddenChoice = findViewById(R.id.shelfHiddenChoice);
+        shelfHiddenChoice.setOnClickListener(v -> {
+            Config.showAllShelfApps(this);
+            setResult(RESULT_OK);
+            refresh();
+        });
+        shelfWatchChoice.setOnClickListener(v -> toggleShelf(Config.SHELF_WATCH));
+        shelfRecoChoice.setOnClickListener(v -> toggleShelf(Config.SHELF_RECO));
         followThemeChoice = findViewById(R.id.followThemeChoice);
         followThemeChoice.setOnClickListener(v -> {
             if (!hasOnTvChoices()) return;
@@ -94,6 +111,12 @@ public final class LauncherSettingsActivity extends Activity {
         columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
     }
 
+    private void toggleShelf(String key) {
+        choices.edit().putBoolean(key, !Config.shelfPageOn(this, key)).apply();
+        setResult(RESULT_OK);
+        refresh();
+    }
+
     private void setAdvanced(boolean enabled) {
         advancedEffects = enabled;
         choices.edit().putBoolean("advanced_effects", enabled).apply();
@@ -111,6 +134,16 @@ public final class LauncherSettingsActivity extends Activity {
                 getString(advancedEffects ? R.string.on : R.string.off)));
         advancedChoice.setEnabled(animations);
         advancedChoice.setAlpha(animations ? 1f : 0.5f);
+        shelfWatchChoice.setText(getString(R.string.shelf_watch_state,
+                getString(Config.shelfPageOn(this, Config.SHELF_WATCH) ? R.string.on : R.string.off)));
+        shelfRecoChoice.setText(getString(R.string.shelf_reco_state,
+                getString(Config.shelfPageOn(this, Config.SHELF_RECO) ? R.string.on : R.string.off)));
+        int hiddenCount = Config.shelfHiddenApps(this).size();
+        shelfHiddenChoice.setText(getString(R.string.shelf_hidden_state, hiddenCount));
+        shelfHiddenChoice.setVisibility(getResources().getBoolean(R.bool.watch_shelf) && hiddenCount > 0
+                ? android.view.View.VISIBLE : android.view.View.GONE);
+        findViewById(R.id.shelfNote).setVisibility(getResources().getBoolean(R.bool.watch_shelf)
+                && WatchRows.needsPermission(this) ? android.view.View.VISIBLE : android.view.View.GONE);
         followThemeChoice.setSelected(!hasOnTvChoices());
     }
 

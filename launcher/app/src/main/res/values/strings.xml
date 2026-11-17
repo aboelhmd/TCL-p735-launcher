@@ -4,6 +4,17 @@
     <string name="inputs">Inputs</string>
     <string name="wifi">Wi-Fi</string>
     <string name="settings">Settings</string>
+    <string name="keep_watching">Keep watching</string>
+    <string name="recommended">Recommended</string>
+    <string name="shelf_hide_title">Hide %1$s from the rows?</string>
+    <string name="shelf_hide_message">Its cards will not show in Keep watching or Recommended. You can bring them back in Launcher settings.</string>
+    <string name="shelf_hide_yes">Hide</string>
+    <string name="shelf_hidden_state">Apps hidden from the rows: %1$d (press OK to show them all)</string>
+    <string name="shelf_needs_grant">Both rows stay empty until the launcher is allowed to read the apps\u2019 rows, once per TV: run  pm grant com.gathin.tvhome android.permission.READ_TV_LISTINGS  from a computer (see the setup guide).</string>
+    <string name="shelf_watch_state">Keep watching row: %1$s</string>
+    <string name="shelf_reco_state">Recommended row: %1$s</string>
+    <string name="shelf_hint_up">\u25B2 %1$s</string>
+    <string name="shelf_hint_down">\u25BC %1$s</string>
     <string name="choose_input">Inputs</string>
     <string name="connected">Connected</string>
     <string name="standby">Standby</string>

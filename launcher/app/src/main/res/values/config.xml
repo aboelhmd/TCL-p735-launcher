@@ -154,16 +154,27 @@
          WRITE_SECURE_SETTINGS, granted over adb. Ported from upstream. -->
     <bool name="restore_key_services">false</bool>
 
-    <!-- Holding the remote's Back button opens Recent apps (cards, memory, Up to close), over Home or any app. -->
-    <bool name="back_long_press_recent">false</bool>
-    <!-- Holding the remote's Home button goes back to what was running: from Home the last app (or last HDMI input),
-         from an app the one before it. -->
-    <bool name="home_long_press_last_app">false</bool>
+    <!-- Holding the remote's Back button goes back to what was running: from Home the last app (or last HDMI input),
+         from an app the one before it, so two holds swap between two apps. The first press is still a normal Back. -->
+    <bool name="back_long_press_last_app">false</bool>
+    <!-- Holding the remote's Home button opens Recent apps (cards, memory, Up to close), over Home or any app. -->
+    <bool name="home_long_press_recent">false</bool>
 
     <!-- A small Bluetooth button in the top bar, between the network and Settings buttons. On TCL TVs the Options bar's Bluetooth
          tile is the only other way in, and opening that bar turns Game Master off. Empty component: Android's own
          ACTION_BLUETOOTH_SETTINGS. TCL Google TV: the TV Settings app's accessories page. -->
     <bool name="bluetooth_button">false</bool>
+    <!-- Keep watching shelf above the dock: what Shahid, SmartTube and other apps say you were part way
+         through, read from Android's TV provider (needs READ_TV_LISTINGS, granted once over ADB). Pictures
+         are fetched from the https address each app published with its row. false removes the shelf and
+         with it the only reason to fetch pictures. -->
+    <bool name="watch_shelf">false</bool>
+    <!-- The shelf finds its apps by itself: any app that is installed, enabled, has an entry on Home, is not in
+         hidden_apps and publishes Watch Next rows or preview channels shows up, also when it is installed later.
+         List here the few packages that publish rows you do not want (the TV maker's own Live TV channels). -->
+    <string-array name="shelf_exclude_apps" translatable="false">
+        <item>com.tcl.tv</item>
+    </string-array>
     <string name="bluetooth_settings_component" translatable="false"></string>
 
     <!-- Weather beside the date (Open-Meteo, one small request every 30 minutes while Home is shown). Where it is:

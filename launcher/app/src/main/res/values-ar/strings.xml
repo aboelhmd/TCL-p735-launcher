@@ -4,6 +4,17 @@
     <string name="inputs">المدخلات</string>
     <string name="wifi">واي فاي</string>
     <string name="settings">الإعدادات</string>
+    <string name="keep_watching">تابع المشاهدة</string>
+    <string name="recommended">مقترح لك</string>
+    <string name="shelf_hide_title">إخفاء %1$s من الصفوف؟</string>
+    <string name="shelf_hide_message">كروته مش هتظهر في تابع المشاهدة ولا في المقترحات. تقدر ترجّعه من إعدادات اللانشر.</string>
+    <string name="shelf_hide_yes">إخفاء</string>
+    <string name="shelf_hidden_state">تطبيقات مخفية من الصفوف: %1$d (اضغط OK لإظهارها كلها)</string>
+    <string name="shelf_needs_grant">الصفّان يفضلوا فاضيين لحد ما اللانشر ياخد إذن قراءة صفوف التطبيقات، مرة واحدة لكل تلفزيون: شغّل من الكمبيوتر  pm grant com.gathin.tvhome android.permission.READ_TV_LISTINGS  (راجع دليل الإعداد).</string>
+    <string name="shelf_watch_state">صف تابع المشاهدة: %1$s</string>
+    <string name="shelf_reco_state">صف المقترحات: %1$s</string>
+    <string name="shelf_hint_up">\u25B2 %1$s</string>
+    <string name="shelf_hint_down">\u25BC %1$s</string>
     <string name="choose_input">المدخلات</string>
     <string name="connected">متصل</string>
     <string name="standby">في وضع الاستعداد</string>

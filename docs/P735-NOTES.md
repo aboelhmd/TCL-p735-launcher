@@ -63,12 +63,69 @@ opens away from the PS5. `bluetooth_button` switches it off. On Ethernet the net
   background. There is deliberately no "close an app" action: this TV's firmware answers `killBackgroundProcesses` from an ordinary app
   with "Invalid packageName" and kills nothing (the same call from adb shell, `am kill`, works), so a close button only looked like it
   worked. The TV frees cached apps itself when memory is short.
-- **Hold Back** (about half a second, anywhere) opens Recent apps; the first press still goes to the app as a normal Back
-  (`back_long_press_recent`). **Hold Home** goes back to what was playing: from Home the last app or the last HDMI input, from an app the
-  one before it, so two holds swap between two apps (`home_long_press_last_app`). Last app and previous app are tracked from window-change
-  events only. Both checked with the real remote.
+- **Hold Home** (about half a second, anywhere) opens Recent apps; the first press still goes to the system as a normal Home
+  (`home_long_press_recent`). **Hold Back** goes back to what was playing: from Home the last app or the last HDMI input, from an app
+  the one before it, so two holds swap between two apps (`back_long_press_last_app`); the first press is still a normal Back, and where
+  the press started decides which app "last" means. Neither fires while Recent apps itself is open. Last app and previous app are
+  tracked from window-change events only. Swapped on 9 Nov (it was the other way round); the old keys were `back_long_press_recent`
+  and `home_long_press_last_app`. Covered only by reading the code and the emulator: injected keys skip the accessibility key filter,
+  so the hold itself has to be tried with the real remote.
 - Focus highlights everywhere (top bar, panel, rows, cards) are glass now, not solid white: `pill_bg`, `input_row_bg`, `tile_glass_bg*`,
   `card_bg` and the `pill_text*` selectors.
+
+## Keep watching shelf (added 9 Nov)
+
+A row of cards between the top bar and the dock: what Shahid and SmartTube say you were part way through. Up from the dock
+enters it, Left and Right move along it, OK opens the card, Down goes back to the dock, Up goes to the top bar. `watch_shelf` in
+config.xml turns it off.
+
+**Second page, Recommended** (9 Nov): one more Up from Keep watching shows it in the same slot (a small `▲ Recommended` /
+`▼ Keep watching` hint at the right edge says where the other page is; Down goes back). It holds the preview channels apps publish:
+SmartTube's "Recommended" channel and every channel of any other app (on this TV Shahid's one channel, 25 shows,
+opened with `shahid://show?id=...`). SmartTube's "History" feeds Keep watching and its "Subscriptions" is not used.
+Both pages have an On/Off row in Launcher settings (`shelf_watch`, `shelf_reco`); with both off nothing is read or fetched. A page
+with no cards is skipped.
+
+**Apps are found by themselves.** Nothing is listed per TV. Any app that is installed, enabled, has an entry on Home, is not in
+`hidden_apps` and publishes Watch Next rows or preview channels shows up, also when it is installed later (`WatchRows.launcherApps`).
+`shelf_exclude_apps` in config.xml lists packages to ignore (the TV maker's `com.tcl.tv` Live TV channels by default). Each app gets
+its own share of the row (up to 8 cards, 14 in all), so one chatty app cannot fill it.
+**The one thing that still needs a computer** is the permission, once per TV and after a reinstall: Android does not let an app
+grant itself `READ_TV_LISTINGS` (the installer script does it). Launcher settings says so under the two rows while it is missing.
+
+**Making way and hiding** (9 Nov): when focus goes below the dock the shelf slides up and fades (the app rows scroll up into its
+space), and comes back with the dock. **Hold OK on a card** asks "Hide <app> from the rows?"; yes hides that app from both pages
+(`shelf_hidden_apps` in the launcher settings file). Launcher settings then shows "Apps hidden from the rows: N" and OK on it brings
+them all back.
+
+**What Shahid really gives** (checked on this TV): its Watch Next rows carry no profile and no time; they were written in one batch
+long ago (ids 1462 to 1476) and did not change after an episode was played and Home pressed, so treat them as stale. Its Recommended
+is one editorial channel, `shahid_featured_carousel` ("Gulf Series", 25 shows, same for every profile), not the personal rows inside
+the app (the Top 10 in your country, My list). Hide Shahid from the rows if that is not wanted. Shahid also shows its profile picker on
+every launch from Home: its task root and main activity are not exported and every launch path (`shahid://` links included) goes
+through `MainActivity`, so `resume_components` cannot help; only moving the task to the front by task id could, which an ordinary app
+cannot do.
+
+- **Where it reads from** (`WatchRows`): Android's TV provider, the same rows the stock Google TV home shows, read only.
+  *Watch Next* rows (Shahid): only what has been started and still has more than two minutes left, with the episode label
+  ("S1 E12"; a film numbered with a year gets no label) and a progress bar. *SmartTube* publishes no Watch Next rows, but it keeps a
+  preview channel called "History"; its newest videos (the provider's `weight` falls with age) are taken from there. The two lists
+  are merged one card at a time, so the row is a mix, 14 cards at most.
+- **What opens**: the row's own deep link, only ever inside the app that published it (`WatchRows.launchIntent` pins the package,
+  drops selectors and any action other than VIEW, refuses a link that names another app). Shahid's is
+  `shahid://player?id=...&progress=<seconds>`; SmartTube's is a YouTube watch link aimed at its own splash activity.
+- **Permission**: `READ_TV_LISTINGS` is a runtime permission, not given by installing. Once, over adb, after every install:
+  `pm grant com.gathin.tvhome android.permission.READ_TV_LISTINGS` (checked on this TV: protection level `dangerous`, the grant works).
+  Without it the shelf is simply not there. The provider refuses a `WHERE` clause to ordinary apps, so rows are filtered in code.
+- **Pictures** (`PosterCache`) are the only new network use: one GET per card to the https address the app published with its row
+  (Shahid's CDN, YouTube's thumbnails), at most 400 KB each, no redirects, kept on disk (6 MB cap, oldest deleted first) under file
+  names that are a hash of the address. Nothing is sent but the request itself. `watch_shelf` false removes the shelf and the fetching.
+- **Limits**: the provider says nothing about *which Shahid profile* the rows belong to; they are whatever Shahid last published for
+  the profile in use. SmartTube gives no playback position, so its cards have no progress bar. Netflix and some other apps publish nothing here,
+  so they never show up. The shelf appears only where it fits above the focused app's name (`SHELF_NEEDS_DP`).
+- **Checked**: on the real TV (rows, pictures, Shahid and SmartTube cards, rollback copy of the old APK in `backup/` (your own, local)) and on an
+  emulator with stand-in apps that publish rows for both paths, including the minified release build. 17 unit tests
+  (`WatchRowsTest`). After a reinstall the key helpers needed the usual toggle of `enabled_accessibility_services` to bind again.
 
 ## Taken from upstream 3.1 (27 Oct)
 

@@ -17,12 +17,12 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Two long presses on the remote. Holding Back opens Recent apps, wherever you are. Holding Home goes back to
- * what was playing: from Home the last app (or the last HDMI input), from an app the one before it, so two
- * holds swap between two apps. The key services (InputKeyService, HomeKeyService) see the keys and the window
+ * Two long presses on the remote. Holding Back goes back to what was playing: from Home the last app (or the
+ * last HDMI input), from an app the one before it, so two holds swap between two apps. Holding Home opens
+ * Recent apps, wherever you are. The key services (InputKeyService, HomeKeyService) see the keys and the window
  * changes, so they know which apps were in front. The first press of either key still reaches the system as
- * usual; only the hold is taken, with its release. Switch off with {@code back_long_press_recent} and
- * {@code home_long_press_last_app} in config.xml.
+ * usual; only the hold is taken, with its release. Switch off with {@code back_long_press_last_app} and
+ * {@code home_long_press_recent} in config.xml.
  */
 final class LastApp {
     private static final String TAG = "LastApp";
@@ -74,8 +74,8 @@ final class LastApp {
     static boolean onKey(AccessibilityService service, KeyEvent event) {
         final int code = event.getKeyCode();
         boolean wanted = code == KeyEvent.KEYCODE_BACK
-                ? service.getResources().getBoolean(R.bool.back_long_press_recent)
-                : code == KeyEvent.KEYCODE_HOME && service.getResources().getBoolean(R.bool.home_long_press_last_app);
+                ? service.getResources().getBoolean(R.bool.back_long_press_last_app)
+                : code == KeyEvent.KEYCODE_HOME && service.getResources().getBoolean(R.bool.home_long_press_recent);
         if (!wanted) return false;
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             if (code == holdKey && event.getDownTime() == holdDownTime) {
@@ -85,15 +85,17 @@ final class LastApp {
             cancel();
             holdKey = code;
             holdDownTime = event.getDownTime();
-            // A Back held to close Recent apps itself must not open it again.
-            if (code == KeyEvent.KEYCODE_BACK && RecentAppsActivity.visible) return false;
+            // A key held to leave Recent apps itself must not act again (Back would jump to another app, Home reopen it).
+            if (RecentAppsActivity.visible) return false;
+            // Where the press started: the first press is passed on and may itself take us to Home before the hold fires.
+            final boolean fromHome = launcherVisible;
             pending = () -> {
                 fired = true;
-                if (code == KeyEvent.KEYCODE_BACK) {
+                if (code == KeyEvent.KEYCODE_HOME) {
                     service.startActivity(new Intent(service, RecentAppsActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } else {
-                    open(service);
+                    open(service, fromHome);
                 }
             };
             HANDLER.postDelayed(pending, HOLD_MS);
@@ -112,15 +114,15 @@ final class LastApp {
         fired = false;
     }
 
-    private static void open(Context ctx) {
+    private static void open(Context ctx, boolean fromHome) {
         // On Home the app that was in front before it; in an app, the one before that.
-        String pkg = launcherVisible ? last : previous;
-        if (pkg == null && launcherVisible) pkg = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null);
+        String pkg = fromHome ? last : previous;
+        if (pkg == null && fromHome) pkg = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null);
         if (pkg == null) {
             Log.i(TAG, "nothing to go back to yet");
             return;
         }
-        Log.i(TAG, "Home held: going back to " + pkg);
+        Log.i(TAG, "Back held: going back to " + pkg);
         if (TV_APP.equals(pkg) && openLastInput(ctx)) return;
         RemoteKeys.launch(ctx, pkg);
     }

@@ -273,6 +273,66 @@
     </LinearLayout>
 
     <!-- The single floating glass highlight that springs between tiles. -->
+    <!-- Keep watching: what Shahid, SmartTube and other apps say you were part way through. Hidden until
+         there is something to show; sized and placed in code (MainActivity.layoutShelf) between the top
+         bar and the focused app's name. -->
+    <LinearLayout
+        android:id="@+id/shelf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginTop="112dp"
+        android:layout_marginStart="50dp"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="56dp"
+            android:layout_marginBottom="2dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/shelfLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="left"
+                android:singleLine="true"
+                android:textColor="#8CFFFFFF"
+                android:textSize="12sp"
+                android:fontFamily="@font/outfit_medium"
+                android:letterSpacing="0.22"
+                android:textAllCaps="true" />
+
+            <!-- Which page is above or below this one (Up and Down move between the two pages). -->
+            <TextView
+                android:id="@+id/shelfHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:singleLine="true"
+                android:textColor="#59FFFFFF"
+                android:textSize="11sp"
+                android:fontFamily="@font/outfit_medium"
+                android:letterSpacing="0.16"
+                android:textAllCaps="true" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/shelfList"
+            android:layout_width="match_parent"
+            android:layout_height="108dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingEnd="50dp"
+            android:overScrollMode="never" />
+    </LinearLayout>
+
     <com.gathin.tvhome.GlassView
         android:id="@+id/glass"
         android:layout_width="10dp"

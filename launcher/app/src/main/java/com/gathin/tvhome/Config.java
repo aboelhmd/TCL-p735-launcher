@@ -32,6 +32,31 @@ final class Config {
     static final String FILE_NAME = "config.json";
     static final String WALLPAPER_NAME = "wallpaper.jpg";
     static final String SETTINGS_NAME = "launcher_settings";
+    /** Owner's choices for the two pages of the Keep watching shelf (launcher settings); both on until switched off. */
+    static final String SHELF_WATCH = "shelf_watch";
+    static final String SHELF_RECO = "shelf_reco";
+
+    /** Packages the owner hid from both pages of the shelf (long press OK on one of their cards). */
+    static final String SHELF_HIDDEN_APPS = "shelf_hidden_apps";
+
+    static java.util.Set<String> shelfHiddenApps(Context ctx) {
+        return new java.util.HashSet<>(ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(SHELF_HIDDEN_APPS, new java.util.HashSet<>()));
+    }
+
+    static void hideShelfApp(Context ctx, String pkg) {
+        java.util.Set<String> now = shelfHiddenApps(ctx);
+        now.add(pkg);
+        ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE).edit().putStringSet(SHELF_HIDDEN_APPS, now).apply();
+    }
+
+    static void showAllShelfApps(Context ctx) {
+        ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE).edit().remove(SHELF_HIDDEN_APPS).apply();
+    }
+
+    static boolean shelfPageOn(Context ctx, String key) {
+        return ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE).getBoolean(key, true);
+    }
     private static final String THEME_REVISION_NAME = "theme_revision";
     private static final String THEME_SIGNATURE_KEY = "theme_signature";
 
