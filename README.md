@@ -1,4 +1,8 @@
-# TCL-P735 launcher: cleanyourtv's launcher plus a few things I wanted
+# TCL-P735 launcher: an Android TV / Google TV launcher with Keep watching and Recommended rows
+
+An open-source **Android TV launcher** (Google TV 11) for TCL TVs, tested on the **TCL 65P735 (G03)**. It adds a **Keep watching**
+row (Watch Next and "continue watching" cards from your apps, the next episode included, newest first), a **Recommended** row,
+a Control Center, Recent apps and remote-button shortcuts to cleanyourtv's launcher, all off until you switch them on.
 
 A fork of the launcher in [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), started from its
 commit `d3a688fe` (launcher 2.4, 20 Oct 2026), tested on a TCL 65P735 (Google TV 11, wired Ethernet, 2 GB RAM, 32-bit
