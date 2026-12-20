@@ -155,7 +155,7 @@ final class WatchRows {
             ContentResolver cr = context.getContentResolver();
             List<Row> all = new ArrayList<>(readWatchNext(cr, filter));
             for (List<Row> l : readPreview(cr, filter, PAGE_WATCH).values()) all.addAll(l);
-            stampAndSave(context, all);
+            stampAndSave(context, all, "", false);
             return byRecency(all, MAX_PER_SOURCE, MAX_TOTAL);
         } catch (Throwable t) {
             Log.w(TAG, "shelf unreadable: " + t);
@@ -168,7 +168,10 @@ final class WatchRows {
         try {
             if (!readable(context)) return new ArrayList<>();
             ContentResolver cr = context.getContentResolver();
-            return mix(new ArrayList<>(readPreview(cr, filter, PAGE_RECO).values()), MAX_PER_SOURCE, MAX_TOTAL);
+            List<Row> all = new ArrayList<>();
+            for (List<Row> l : readPreview(cr, filter, PAGE_RECO).values()) all.addAll(l);
+            stampAndSave(context, all, RECO_SCOPE, true);   // the same clock as Keep watching, kept apart from it
+            return byRecency(all, MAX_PER_SOURCE, MAX_TOTAL);
         } catch (Throwable t) {
             Log.w(TAG, "recommended unreadable: " + t);
             return new ArrayList<>();
@@ -231,19 +234,22 @@ final class WatchRows {
     static final int PROGRESS_STEP = 5;
 
     /** Gives the rows that carry no time their own clock, kept on the device between loads. Never throws. */
-    private static void stampAndSave(Context context, List<Row> rows) {
+    /** Key prefix of the Recommended page's cards in the time store (Keep watching's keys have none, so they stay as they were). */
+    static final String RECO_SCOPE = "reco\u0001";
+
+    private static void stampAndSave(Context context, List<Row> rows, String scope, boolean ordered) {
         try {
             android.content.SharedPreferences sp = context.getSharedPreferences(TIMES_PREFS, Context.MODE_PRIVATE);
             java.util.Map<String, long[]> store = parseTimes(sp.getString(TIMES_KEY, ""));
-            stampTimes(rows, store, lastInFront(context), System.currentTimeMillis());
+            stampTimes(rows, store, lastInFront(context), System.currentTimeMillis(), scope, ordered);
             sp.edit().putString(TIMES_KEY, formatTimes(store)).apply();
         } catch (Throwable t) {
             Log.w(TAG, "card times unusable: " + t);
         }
     }
 
-    private static String timeKey(Row r) {
-        return r.pkg + "\u0000" + r.title + "\u0000" + r.subtitle;
+    private static String timeKey(String scope, Row r) {
+        return scope + r.pkg + "\u0000" + r.title + "\u0000" + r.subtitle;
     }
 
     /**
@@ -254,14 +260,23 @@ final class WatchRows {
      * updated in place: {time, progress per mille or -1}.
      */
     static void stampTimes(List<Row> rows, java.util.Map<String, long[]> store, java.util.Map<String, Long> appTimes, long now) {
+        stampTimes(rows, store, appTimes, now, "", false);
+    }
+
+    /**
+     * {@code scope} keeps one page's cards apart from another's in {@code store}. {@code ordered} says every
+     * app lists its cards newest first (a preview channel does, by its weight), not only SmartTube.
+     */
+    static void stampTimes(List<Row> rows, java.util.Map<String, long[]> store, java.util.Map<String, Long> appTimes, long now,
+                           String scope, boolean ordered) {
         for (Row r : rows) {
             if (r.lastUsed > 0) continue;                          // the app gave a time: use it
             Long app = appTimes.get(r.pkg);
             long stamp = app != null && app > 0 ? app : now;
             int pm = r.progress >= 0 ? Math.round(r.progress * 1000f) : -1;
-            long[] e = store.get(timeKey(r));
+            long[] e = store.get(timeKey(scope, r));
             if (e == null) {
-                store.put(timeKey(r), e = new long[]{stamp, pm});
+                store.put(timeKey(scope, r), e = new long[]{stamp, pm});
             } else if (pm >= 0 && e[1] >= 0 && Math.abs(pm - e[1]) > PROGRESS_STEP) {
                 e[0] = Math.max(stamp, e[0]);                      // watched further
                 e[1] = pm;
@@ -270,17 +285,17 @@ final class WatchRows {
             }
             r.lastUsed = e[0];
         }
-        // SmartTube lists its History newest first: a card that is older than the one listed after it was watched again.
+        // A list that is newest first (SmartTube's History, any preview channel): a card older than the one listed after it moved up.
         java.util.Map<String, Long> floor = new java.util.HashMap<>();
         for (int i = rows.size() - 1; i >= 0; i--) {
             Row r = rows.get(i);
-            if (!isSmartTube(r.pkg)) continue;
+            if (!ordered && !isSmartTube(r.pkg)) continue;
             Long f = floor.get(r.pkg);
             if (f != null && r.lastUsed < f) {
                 Long app = appTimes.get(r.pkg);
                 long t = Math.max(f, app != null && app > 0 ? app : now);
                 r.lastUsed = t;
-                long[] e = store.get(timeKey(r));
+                long[] e = store.get(timeKey(scope, r));
                 if (e != null) e[0] = t;
             }
             floor.put(r.pkg, r.lastUsed);

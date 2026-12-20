@@ -118,7 +118,8 @@ cannot do.
   app offers when one is finished (`watch_next_type` NEXT, no position yet), shown without a progress bar; any other row
   that was never started is left out. *SmartTube* publishes no Watch Next rows, but it keeps a
   preview channel called "History"; its newest videos (the provider's `weight` falls with age) are taken from there. The two lists
-  are put on one clock (see above), 14 cards at most.
+  are put on one clock (see above), 14 cards at most. The Recommended page uses the same clock (its own entries in `watch_times`):
+  a preview channel is newest first, so a card the app adds in front is stamped when it is first seen and the app's cards keep their order.
 - **What opens**: the row's own deep link, only ever inside the app that published it (`WatchRows.launchIntent` pins the package,
   drops selectors and any action other than VIEW, refuses a link that names another app). Shahid's is
   `shahid://player?id=...&progress=<seconds>`; SmartTube's is a YouTube watch link aimed at its own splash activity.

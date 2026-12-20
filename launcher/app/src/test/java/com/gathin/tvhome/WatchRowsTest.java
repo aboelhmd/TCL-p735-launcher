@@ -163,6 +163,48 @@ public class WatchRowsTest {
         assertEquals("N", out.get(1).title);
     }
 
+    private static WatchRows.Row rec(String pkg, String title) {
+        return WatchRows.previewRow(pkg, title, null, "x://" + title);
+    }
+
+    @Test
+    public void recommendedCardsAreOrderedByTheirOwnTimeNotOneFromEachApp() {
+        String player = "com.example.player";
+        java.util.Map<String, long[]> store = new java.util.HashMap<>();
+        java.util.Map<String, Long> apps = new java.util.HashMap<>();
+        apps.put(SHAHID, 100L);
+        apps.put(player, 200L);
+        List<WatchRows.Row> first = new ArrayList<>();
+        for (String t : new String[]{"S1", "S2"}) first.add(rec(SHAHID, t));
+        for (String t : new String[]{"P1", "P2"}) first.add(rec(player, t));
+        WatchRows.stampTimes(first, store, apps, 1000, WatchRows.RECO_SCOPE, true);
+        // the player app adds two new titles in front of its list, later
+        apps.put(player, 300L);
+        List<WatchRows.Row> second = new ArrayList<>();
+        for (String t : new String[]{"S1", "S2"}) second.add(rec(SHAHID, t));
+        for (String t : new String[]{"P3", "P4", "P1", "P2"}) second.add(rec(player, t));
+        WatchRows.stampTimes(second, store, apps, 2000, WatchRows.RECO_SCOPE, true);
+        StringBuilder sb = new StringBuilder();
+        for (WatchRows.Row r : WatchRows.byRecency(second, 8, 14)) sb.append(r.title).append(' ');
+        assertEquals("P3 P4 P1 P2 S1 S2 ", sb.toString());      // not S1 P3 S2 P4 ...
+    }
+
+    @Test
+    public void theSameCardOnBothPagesHasItsOwnTime() {
+        java.util.Map<String, long[]> store = new java.util.HashMap<>();
+        java.util.Map<String, Long> apps = new java.util.HashMap<>();
+        apps.put(ST, 100L);
+        List<WatchRows.Row> watch = new ArrayList<>();
+        watch.add(WatchRows.historyRow(ST, "V", null, "x://v"));
+        WatchRows.stampTimes(watch, store, apps, 1000);
+        apps.put(ST, 500L);
+        List<WatchRows.Row> reco = new ArrayList<>();
+        reco.add(rec(ST, "V"));
+        WatchRows.stampTimes(reco, store, apps, 2000, WatchRows.RECO_SCOPE, true);
+        assertEquals(100, watch.get(0).lastUsed);
+        assertEquals(500, reco.get(0).lastUsed);
+    }
+
     @Test
     public void theTimeStoreSurvivesOddTitlesAndBadLines() {
         java.util.Map<String, long[]> m = new java.util.HashMap<>();
