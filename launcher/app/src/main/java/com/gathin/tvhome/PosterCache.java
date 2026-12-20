@@ -20,9 +20,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Pictures for the shelf's cards. The only thing here that touches the network, and only for the https
- * address another app published with its own row: one small GET per picture (no cookies, no user data,
- * no redirects off https), kept on disk so the next visit costs nothing.
+ * Pictures for the shelf's cards: one small GET per picture, only for the http or https address another
+ * app published with its own row (no cookies, no user data, no redirects followed), kept on disk so the
+ * next visit costs nothing. http is allowed because many providers serve their pictures that way.
  *
  * Bounded everywhere: 400 KB per download, pictures shrunk while they are decoded, a small memory cache,
  * an on-disk cache that deletes its oldest files past 6 MB. A failure leaves the card with no picture.
@@ -109,7 +109,7 @@ final class PosterCache {
     }
 
     private void download(String url, File to) throws IOException {
-        if (!url.startsWith("https://")) return;
+        if (!WatchRows.isWebAddress(url)) return;
         if (!dir.isDirectory() && !dir.mkdirs()) return;
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(TIMEOUT_MS);

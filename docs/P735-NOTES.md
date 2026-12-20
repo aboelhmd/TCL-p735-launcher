@@ -89,7 +89,13 @@ with no cards is skipped.
 **Apps are found by themselves.** Nothing is listed per TV. Any app that is installed, enabled, has an entry on Home, is not in
 `hidden_apps` and publishes Watch Next rows or preview channels shows up, also when it is installed later (`WatchRows.launcherApps`).
 `shelf_exclude_apps` in config.xml lists packages to ignore (the TV maker's `com.tcl.tv` Live TV channels by default). Each app gets
-its own share of the row (up to 8 cards, 14 in all), so one chatty app cannot fill it.
+its own share of the row (up to 8 cards, 14 in all), so one chatty app cannot fill it. The cards are not taken in turns: all of them
+are put on one clock, most recently used first (`WatchRows.byRecency`), so a new card pushes out the oldest of any app. A Watch Next row
+is placed by its own `last_engagement_time_utc_millis`; rows with none (Shahid, SmartTube's History) by a clock the launcher keeps itself, per card
+(`watch_times` in its private preferences, at most 500 cards): the time the card was first seen (the app's last time in front, so
+usage access, else the current time), moved up when its progress moves or when SmartTube lists it above a card it was listed
+after. An app nobody has opened lately sinks to the end instead of holding its place, and opening an app without watching
+anything does not move its cards. The first load after this version stamps every existing card with its app's last time in front.
 **The one thing that still needs a computer** is the permission, once per TV and after a reinstall: Android does not let an app
 grant itself `READ_TV_LISTINGS` (the installer script does it). Launcher settings says so under the two rows while it is missing.
 
@@ -107,17 +113,20 @@ through `MainActivity`, so `resume_components` cannot help; only moving the task
 cannot do.
 
 - **Where it reads from** (`WatchRows`): Android's TV provider, the same rows the stock Google TV home shows, read only.
-  *Watch Next* rows (Shahid): only what has been started and still has more than two minutes left, with the episode label
-  ("S1 E12"; a film numbered with a year gets no label) and a progress bar. *SmartTube* publishes no Watch Next rows, but it keeps a
+  *Watch Next* rows (Shahid and any app that publishes them): what has been started and still has more than two minutes left,
+  with the episode label ("S1 E12"; a film numbered with a year gets no label) and a progress bar. Also the next episode an
+  app offers when one is finished (`watch_next_type` NEXT, no position yet), shown without a progress bar; any other row
+  that was never started is left out. *SmartTube* publishes no Watch Next rows, but it keeps a
   preview channel called "History"; its newest videos (the provider's `weight` falls with age) are taken from there. The two lists
-  are merged one card at a time, so the row is a mix, 14 cards at most.
+  are put on one clock (see above), 14 cards at most.
 - **What opens**: the row's own deep link, only ever inside the app that published it (`WatchRows.launchIntent` pins the package,
   drops selectors and any action other than VIEW, refuses a link that names another app). Shahid's is
   `shahid://player?id=...&progress=<seconds>`; SmartTube's is a YouTube watch link aimed at its own splash activity.
 - **Permission**: `READ_TV_LISTINGS` is a runtime permission, not given by installing. Once, over adb, after every install:
   `pm grant com.gathin.tvhome android.permission.READ_TV_LISTINGS` (checked on this TV: protection level `dangerous`, the grant works).
   Without it the shelf is simply not there. The provider refuses a `WHERE` clause to ordinary apps, so rows are filtered in code.
-- **Pictures** (`PosterCache`) are the only new network use: one GET per card to the https address the app published with its row
+- **Pictures** (`PosterCache`) are the only new network use: one GET per card to the http or https address the app published with its row
+  (many providers serve pictures over http, so the manifest allows cleartext)
   (Shahid's CDN, YouTube's thumbnails), at most 400 KB each, no redirects, kept on disk (6 MB cap, oldest deleted first) under file
   names that are a hash of the address. Nothing is sent but the request itself. `watch_shelf` false removes the shelf and the fetching.
 - **Limits**: the provider says nothing about *which Shahid profile* the rows belong to; they are whatever Shahid last published for
